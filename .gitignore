@@ -1,0 +1,7 @@
+bin/
+obj/
+*.dll
+*.zip
+*.json
+*.tmp
+.vs/
