@@ -9,11 +9,11 @@ using CounterStrikeSharp.API.Modules.Utils;
 using Player=CounterStrikeSharp.API.Core.CCSPlayerController;
 using Pawn=CounterStrikeSharp.API.Core.CCSPlayerPawn;
 
-[assembly:System.Reflection.AssemblyVersion("0.5.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.5.1.0")]
 
 public sealed partial class PlayerAbilities:BasePlugin {
     public override string ModuleName=>"私人服 · 玩家能力";
-    public override string ModuleVersion=>"0.5.0";
+    public override string ModuleVersion=>"0.5.1";
     [Flags] enum Skill { Aim=1, Flash=2, Jump=4, Speed=8, Air=16, Recoil=32, Outline=64,
         Trigger=256, Radar=512, SmokeSight=1024, HeadLock=2048, ColorSight=4096, Health=8192, Edge=16384, Spin=32768, Third=65536 }
     const int allowed=131071 & ~128;
@@ -57,9 +57,13 @@ public sealed partial class PlayerAbilities:BasePlugin {
         });
         InitExtras();
         AddTimer(0.5f,PollPanel,CounterStrikeSharp.API.Modules.Timers.TimerFlags.REPEAT);
-        RegisterListener<Listeners.OnClientDisconnect>(slot=>{active.Remove(slot);temporary.Remove(slot);paused.Remove(slot);ClearSlot(slot);DropOutline(slot);});
+        RegisterListener<Listeners.OnClientDisconnect>(slot=>{active.Remove(slot);temporary.Remove(slot);paused.Remove(slot);ClearSlot(slot);DropVisuals(slot);});
+        RegisterEventHandler<EventPlayerDeath>((ev,_)=>{
+            if(ev.Userid is {IsValid:true} p)DropVisuals(p.Slot);
+            return HookResult.Continue;
+        },HookMode.Post);
         RegisterEventHandler<EventPlayerSpawn>((ev,_)=>{
-            if(ev.Userid is {IsValid:true} p)DropOutline(p.Slot);
+            if(ev.Userid is {IsValid:true} p)DropVisuals(p.Slot);
             return HookResult.Continue;
         },HookMode.Post);
         RegisterListener<Listeners.OnMapStart>(_=>{panelSession=Guid.NewGuid().ToString("N");active.Clear();temporary.Clear();paused.Clear();outlines.Clear();ResetExtras();});
@@ -149,7 +153,7 @@ public sealed partial class PlayerAbilities:BasePlugin {
     }
     record Outline(Pawn body,CDynamicProp relay,CDynamicProp glow,string model,uint pawnId){
         public bool bound;
-        public CDynamicProp? green;
+        public readonly Dictionary<int,CDynamicProp> greens=new();
     }
     readonly Dictionary<int,Outline> outlines=new();
     static string? Model(Pawn b)=>b.CBodyComponent?.SceneNode?.GetSkeletonInstance()?.ModelState.ModelName;
@@ -159,7 +163,8 @@ public sealed partial class PlayerAbilities:BasePlugin {
         if(outlines.Remove(slot,out var old))Remove(old);
     }
     static void Remove(Outline entry){
-        if(entry.green?.IsValid==true)entry.green.Remove();
+        foreach(var g in entry.greens.Values)if(g.IsValid)g.Remove();
+        entry.greens.Clear();
         if(entry.glow.IsValid)entry.glow.Remove();
         if(entry.relay.IsValid)entry.relay.Remove();
     }
@@ -179,20 +184,22 @@ public sealed partial class PlayerAbilities:BasePlugin {
             bool smoke=!show&&Viewer(viewer,Skill.SmokeSight);
             foreach(var (target,e) in outlines){
                 
-                if(e.bound&&(show||smoke&&smokePairs.Contains((viewer!.Slot,target)))&&e.relay.IsValid&&e.glow.IsValid&&
-                   e.body.IsValid&&e.body.Health>0&&e.body.TeamNum>=2&&e.body.TeamNum!=viewer!.TeamNum){
-                    // The client needs the real animated parent even outside its normal visibility set.
+                bool eligible=e.bound&&(show||smoke&&smokePairs.Contains((viewer!.Slot,target)))&&e.relay.IsValid&&e.glow.IsValid&&
+                    e.body.IsValid&&e.body.Health>0&&e.body.TeamNum>=2&&e.body.TeamNum!=viewer!.TeamNum;
+                bool green=false;
+                foreach(var (slot,g) in e.greens){
+                    if(!g.IsValid)continue;
+                    if(eligible&&color&&slot==viewer!.Slot&&visiblePairs.Contains((slot,target))){
+                        info.TransmitEntities.Add(g);
+                        green=true;
+                    }else info.TransmitEntities.Remove(g);
+                }
+                if(eligible){
                     info.TransmitEntities.Add(e.body);
                     info.TransmitEntities.Add(e.relay);
-                    if(color&&e.green?.IsValid==true&&visiblePairs.Contains((viewer!.Slot,target))){
-                        info.TransmitEntities.Remove(e.glow);
-                        info.TransmitEntities.Add(e.green);
-                    }else{
-                        info.TransmitEntities.Add(e.glow);
-                        if(e.green?.IsValid==true)info.TransmitEntities.Remove(e.green);
-                    }
+                    if(green)info.TransmitEntities.Remove(e.glow);
+                    else info.TransmitEntities.Add(e.glow);
                 }else{
-                    if(e.green?.IsValid==true)info.TransmitEntities.Remove(e.green);
                     if(e.glow.IsValid)info.TransmitEntities.Remove(e.glow);
                     if(e.relay.IsValid)info.TransmitEntities.Remove(e.relay);
                 }

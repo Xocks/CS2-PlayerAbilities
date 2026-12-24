@@ -12,6 +12,7 @@ public sealed partial class PlayerAbilities {
     readonly Dictionary<int,(V center,float end)> smokes=new();
     readonly HashSet<(int viewer,int target)> smokePairs=new();
     readonly HashSet<(int viewer,int target)> visiblePairs=new();
+    readonly Dictionary<int,int> lastRadar=new();
     readonly Dictionary<int,int> lastPulse=new();
     static readonly TraceOptions sight=new(){InteractsWith=Contents.Solid|Contents.Window|Contents.Player|Contents.Hitbox|Contents.WorldGeometry|Contents.PhysicsProp};
     void InitExtras(){
@@ -23,17 +24,17 @@ public sealed partial class PlayerAbilities {
             smokes.Remove(ev.Entityid);smokePairs.Clear();return HookResult.Continue;
         });
         RegisterEventHandler<EventRoundStart>((_,_)=>{ResetExtras();return HookResult.Continue;});
-        AddTimer(0.10f,Sense,TimerFlags.REPEAT);
+        AddTimer(0.0625f,Sense,TimerFlags.REPEAT);
     }
     void ClearSlot(int slot){
         lastGround.Remove(slot);
         visiblePairs.RemoveWhere(pair=>pair.viewer==slot||pair.target==slot);
         lockedPawn.Remove(slot);
         smokePairs.RemoveWhere(pair=>pair.viewer==slot||pair.target==slot);
-        lastPulse.Remove(slot);
+        lastPulse.Remove(slot);lastRadar.Remove(slot);
     }
     void ResetExtras(){
-        smokes.Clear();smokePairs.Clear();lastPulse.Clear();lockedPawn.Clear();visiblePairs.Clear();lastGround.Clear();
+        lastRadar.Clear();smokes.Clear();smokePairs.Clear();lastPulse.Clear();lockedPawn.Clear();visiblePairs.Clear();lastGround.Clear();
     }
     static V Eye(Pawn b){
         var o=b.AbsOrigin!;
@@ -83,7 +84,8 @@ public sealed partial class PlayerAbilities {
                 int distance=(int)MathF.Round(d.Length()*0.0254f);
                 dots.Add((distance,dir+distance+"m"));
             }
-            if(radar){
+            if(radar&&Server.TickCount-lastRadar.GetValueOrDefault(slot,-7)>=7){
+                lastRadar[slot]=Server.TickCount;
                 dots.Sort((a,b)=>a.distance.CompareTo(b.distance));
                 var labels=new List<string>();
                 for(int i=0;i<Math.Min(dots.Count,5);i++)labels.Add(dots[i].dir);
