@@ -1,22 +1,33 @@
 # CS2 PlayerAbilities · 私人服个人技能
 
-房主为每位玩家单独授权，玩家用 `!hvh` 开关已获授权的技能，或一键暂停、恢复。适合参与者知情同意的私人娱乐局。配套项目 [CS2 Harbor](https://github.com/Xocks/CS2-Harbor) 的 v1.0.0 安装包不含此插件。
+**[服务端插件 ZIP](https://github.com/Xocks/CS2-PlayerAbilities/releases/download/v0.5.0/PlayerAbilities-0.5.0.zip) · [独立管理面板 EXE](https://github.com/Xocks/CS2-PlayerAbilities/releases/download/v0.5.0/PlayerAbilitiesManager.exe) · [English](#english)**
 
-**[下载 0.4.0 预发布版](https://github.com/Xocks/CS2-PlayerAbilities/releases/tag/v0.4.0)** · [English](#english)
+房主在 Windows x64 上选择在线玩家，勾选技能并应用。玩家用 `!hvh` 暂停、恢复已授权的技能，用 `!hvhcam` 切换第三人称。仅用于参与者知情同意的私人娱乐局。
 
-## 安装与授权
+## 安装 0.5.0
 
-1. 服务端先配置 Metamod、CounterStrikeSharp 和 MenuManagerCore（包含 shared/MenuManagerApi）。编译参考版本为 CounterStrikeSharp API 1.0.381.0。需要支持 Panorama 菜单。
-2. 停服后将 ZIP 中的 `PlayerAbilities` 文件夹放进 `csgo/addons/counterstrikesharp/plugins/`。
-3. 默认无人获得技能。在 DLL 旁新建 UTF-8 的 `grants.json`，将下方全零键替换为玩家的真实 SteamID64。请勿公开此文件。
+1. 服务端需 Metamod、CounterStrikeSharp 和 MenuManagerCore（含 shared/MenuManagerApi 和 Panorama 菜单）。编译参考版本为 CounterStrikeSharp API 1.0.381.0。
+2. 停服后将 ZIP 中的 `PlayerAbilities` 文件夹解压至 `csgo/addons/counterstrikesharp/plugins/`。从 0.4.0 升级时备份并保留原有 `grants.json`，仅替换 DLL。重新开服。
+3. 选择一种入口。独立使用时，在服务端电脑运行 `PlayerAbilitiesManager.exe`，点「选择插件」定位已安装的 `PlayerAbilities.dll`。[CS2 Harbor 1.1.0](https://github.com/Xocks/CS2-Harbor) 已内置面板，从「玩家管理 → 打开技能面板」进入，自动定位饰品服目录。两种入口共用本机预设。
+4. 等待真人玩家完成 Steam 验证。选中玩家，勾选技能，按需设置速度或记住授权，点击「应用到玩家」并核对回执。修改无需重启。清空后应用可撤销全部授权。
+
+面板需要 Windows x64、.NET Framework 4.8 和插件目录读写权限。程序未签名。面板使用本机文件通信，不监听网络端口。请限制插件目录写权限，仅允许可信管理者写入。0.4.0 不支持面板。
+
+## 预设和授权
+
+- 在预设框输入名称并保存。预设只保存技能和速度，载入后仍要点击应用。本机设置位于 `%LOCALAPPDATA%\CS2PlayerAbilities`。
+- 默认无人获权。临时授权在换图或离服后清除。勾选记忆可长期保留。取消记忆并应用会移除之前的长期授权。重新应用将重置玩家暂停状态。
+- 面板在前台空闲时每 5 秒刷新。编辑中暂停自动刷新。未收到回执时先刷新核对，检查加载的插件版本和目录权限。
+
+## 可选手动配置
+
+停服后可在 DLL 旁编辑 UTF-8 的 `grants.json`。用真实 SteamID64 替换全零键，下例授予第三人称与连跳。请勿公开授权文件。
 
 ```json
 {
   "00000000000000000": { "mask": 65540, "speed": 150 }
 }
 ```
-
-4. 开服并完成 Steam 身份验证后，示例玩家会开启第三人称和连跳（65536 + 4）。输入 `!hvhcam` 切换视角。暂停状态在离服或换图时重置。停服后删除对应条目即可撤权，空名单写 `{}`，下次加载生效。
 
 ## 技能值
 
@@ -43,8 +54,10 @@
 dotnet build -c Release "-p:CssRoot=C:\CS2\game\csgo\addons\counterstrikesharp"
 ```
 
-只部署 `bin/Release/net10.0/PlayerAbilities.dll`。预发布 DLL 用 Roslyn 直接编译，SDK 项目文件尚未实际构建。
+部署 `bin/Release/net10.0/PlayerAbilities.dll`。使用 Windows 的 .NET Framework 编译器运行 `Panel\build.cmd` 构建独立面板。发布 DLL 已用 Roslyn 直接编译，SDK 项目文件未实际构建。
 
 ## English
 
-Server-side CounterStrikeSharp plugin for private matches with consenting players. Install MenuManagerCore and its shared API first. With the server stopped, extract the plugin folder into `csgo/addons/counterstrikesharp/plugins/`. Save the JSON example as `grants.json` beside the DLL, replacing the zeros with a verified SteamID64. The example grants third person and auto-hop. Start the server and use `!hvh` for the Chinese menu or `!hvhcam` to toggle the camera. No abilities are granted by default. This preview has been compiled but has not been playtested.
+On a private server with consenting players, install CounterStrikeSharp and MenuManagerCore with MenuManagerApi. Stop the server and extract the [plugin ZIP](https://github.com/Xocks/CS2-PlayerAbilities/releases/download/v0.5.0/PlayerAbilities-0.5.0.zip) into `csgo/addons/counterstrikesharp/plugins/`. Keep grants.json when upgrading. Start the server.
+
+Run the [standalone manager](https://github.com/Xocks/CS2-PlayerAbilities/releases/download/v0.5.0/PlayerAbilitiesManager.exe) on the server PC (Windows x64, .NET Framework 4.8) and select the installed DLL. Alternatively, use Players → Open ability manager in Harbor 1.1.0. Both use local files. Restrict write access to trusted admins. Select a verified player, check abilities and apply. Saving a preset stores only the selection and speed. Clearing and applying revokes access. Unchecking Remember and applying removes saved access. Use `!hvh` in game. Unsigned preview, compiled but not playtested.

@@ -9,9 +9,11 @@ using CounterStrikeSharp.API.Modules.Utils;
 using Player=CounterStrikeSharp.API.Core.CCSPlayerController;
 using Pawn=CounterStrikeSharp.API.Core.CCSPlayerPawn;
 
+[assembly:System.Reflection.AssemblyVersion("0.5.0.0")]
+
 public sealed partial class PlayerAbilities:BasePlugin {
     public override string ModuleName=>"私人服 · 玩家能力";
-    public override string ModuleVersion=>"0.4.0";
+    public override string ModuleVersion=>"0.5.0";
     [Flags] enum Skill { Aim=1, Flash=2, Jump=4, Speed=8, Air=16, Recoil=32, Outline=64,
         Trigger=256, Radar=512, SmokeSight=1024, HeadLock=2048, ColorSight=4096, Health=8192, Edge=16384, Spin=32768, Third=65536 }
     const int allowed=131071 & ~128;
@@ -54,12 +56,13 @@ public sealed partial class PlayerAbilities:BasePlugin {
             p.PrintToChat((off&bit)==0?" [技能] 第三人称已开启":" [技能] 已切回第一人称");
         });
         InitExtras();
+        AddTimer(0.5f,PollPanel,CounterStrikeSharp.API.Modules.Timers.TimerFlags.REPEAT);
         RegisterListener<Listeners.OnClientDisconnect>(slot=>{active.Remove(slot);temporary.Remove(slot);paused.Remove(slot);ClearSlot(slot);DropOutline(slot);});
         RegisterEventHandler<EventPlayerSpawn>((ev,_)=>{
             if(ev.Userid is {IsValid:true} p)DropOutline(p.Slot);
             return HookResult.Continue;
         },HookMode.Post);
-        RegisterListener<Listeners.OnMapStart>(_=>{active.Clear();temporary.Clear();paused.Clear();outlines.Clear();ResetExtras();});
+        RegisterListener<Listeners.OnMapStart>(_=>{panelSession=Guid.NewGuid().ToString("N");active.Clear();temporary.Clear();paused.Clear();outlines.Clear();ResetExtras();});
         RegisterListener<Listeners.OnMapEnd>(()=>{ClearViews();spins.Clear();ClearProps();});
         RegisterListener<Listeners.CheckTransmit>(Filter);
         AddTimer(0.25f,SyncProps,CounterStrikeSharp.API.Modules.Timers.TimerFlags.REPEAT);
@@ -81,9 +84,41 @@ public sealed partial class PlayerAbilities:BasePlugin {
     void Manage(Player? caller,CommandInfo cmd){
         if(caller!=null||cmd.ArgCount!=2||!Guid.TryParseExact(cmd.GetArg(1),"N",out var guid))return;
         string key=guid.ToString("N");
+        try{
+            Reply(key,JsonSerializer.Deserialize<Change>(File.ReadAllText(FileAt("request-"+key))));
+        }catch(Exception){PanelError(key);}
+    }
+    // Local tools publish a complete file by rename. Never execute commands from disk.
+    string panelSession=Guid.NewGuid().ToString("N");
+    record PanelRequest(Guid key,long expires,string session,Change? change);
+    void PollPanel(){
+        string path=FileAt("panel-request");
+        if(!File.Exists(path))return;
+        string? key=null;
+        try{
+            if(new FileInfo(path).Length>4096){File.Delete(path);return;}
+            var req=JsonSerializer.Deserialize<PanelRequest>(File.ReadAllText(path));
+            File.Delete(path);
+            long now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            if(req==null||req.expires<now||req.expires>now+6000)return;
+            key=req.key.ToString("N");
+            if(req.change!=null&&req.session!=panelSession){
+                Write("reply-"+key,new {error="服务器已换图或重启，请刷新名单"});
+                return;
+            }
+            Reply(key,req.change);
+        }catch(Exception){
+            if(key!=null)PanelError(key);
+            else try{File.Delete(path);}catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+    }
+    void PanelError(string key){
+        try{Write("reply-"+key,new {error="读写授权失败，请检查文件权限并刷新"});}catch(Exception){}
+    }
+    void Reply(string key,Change? req){
         string result="reply-"+key;
         try{
-            var req=JsonSerializer.Deserialize<Change>(File.ReadAllText(FileAt("request-"+key)));
+
             if(req!=null){
                 if(req.version!=4){Write(result,new {error="请加载新版管理服务后再设置技能"});return;}
                 var g=new Grant(req.mask,req.speed);
@@ -109,7 +144,7 @@ public sealed partial class PlayerAbilities:BasePlugin {
                 var g=Permission(p,id,uid)??new Grant(0,150);
                 rows.Add(new {steam=id.ToString(),slot=p.Slot,uid,name=p.PlayerName,team=p.TeamNum,g.mask,g.speed,enabled=g.mask&~paused.GetValueOrDefault(p.Slot),remember=saved.ContainsKey(id)});
             }
-            Write(result,new {rows,version=4});
+            Write(result,new {rows,version=4,session=panelSession});
         }catch(Exception){Write(result,new {error="无法读取或保存技能，请刷新核对"});}
     }
     record Outline(Pawn body,CDynamicProp relay,CDynamicProp glow,string model,uint pawnId){

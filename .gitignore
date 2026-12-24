@@ -5,3 +5,4 @@ obj/
 *.json
 *.tmp
 .vs/
+*.exe

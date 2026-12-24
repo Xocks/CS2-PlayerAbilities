@@ -2,10 +2,12 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
-    <Version>0.4.0</Version>
+    <GenerateAssemblyVersionAttribute>false</GenerateAssemblyVersionAttribute>
+    <Version>0.5.0</Version>
     <CssRoot Condition="'$(CssRoot)' == ''">$(CS2_CSS_ROOT)</CssRoot>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="Panel/**/*.cs" />
     <Reference Include="CounterStrikeSharp.API" HintPath="$(CssRoot)/api/CounterStrikeSharp.API.dll" Private="false" />
     <Reference Include="Microsoft.Extensions.Logging.Abstractions" HintPath="$(CssRoot)/api/Microsoft.Extensions.Logging.Abstractions.dll" Private="false" />
     <Reference Include="MenuManagerApi" HintPath="$(CssRoot)/shared/MenuManagerApi/MenuManagerApi.dll" Private="false" />
